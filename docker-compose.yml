@@ -1,0 +1,17 @@
+name: packseal
+services:
+  backend:
+    build: ./backend
+    ports: ["12920:12920"]
+    volumes:
+      - packseal_data:/data
+      - ./fixtures:/fixtures:ro
+    environment:
+      数据目录: /data
+      预置目录: /fixtures
+  frontend:
+    build: ./frontend
+    ports: ["7920:80"]
+    depends_on: [backend]
+volumes:
+  packseal_data:
