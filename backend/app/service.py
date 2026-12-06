@@ -7,6 +7,8 @@ import uuid
 from pathlib import Path
 
 from app.db import connect, rows
+from app.modules import media_ban_gate as 媒闸
+from app import seed
 
 
 def _now() -> str:
@@ -33,6 +35,13 @@ def 情概况() -> dict:
         "文件挂": con.execute("SELECT COUNT(*) c FROM 文件账 WHERE 态='挂'").fetchone()["c"],
         "半截脏": con.execute("SELECT 值 FROM 元 WHERE 键='半截脏'").fetchone()["值"] == "1",
     }
+    # 装情笺介质灯与装核对介质列同源：都取 media_ban_gate.介质视图
+    媒视 = 媒闸.介质视图(con)
+    g["介质灯"] = 媒视["汇总"]["灯"]
+    g["媒阈号"] = 媒视["闸世代"].get("闸世代号", "")
+    g["介质汇总"] = 媒视["汇总"]
+    g["媒拒证数"] = con.execute("SELECT COUNT(*) c FROM 媒拒证 WHERE 态='立'").fetchone()["c"]
+    g["介质链ok"] = 媒视["链ok"]
     con.close()
     return g
 
@@ -45,6 +54,8 @@ def 列表(名: str) -> list[dict]:
         "装册本": "装册本",
         "文件账": "文件账",
         "回滚楔": "回滚楔",
+        "媒拒证": "媒拒证",
+        "介质闸世代": "介质闸世代",
     }.get(名)
     if not table:
         return []
@@ -54,10 +65,98 @@ def 列表(名: str) -> list[dict]:
     return out
 
 
+def 介质核对() -> dict:
+    """装核对介质列 / 装情笺介质灯的唯一读模型。"""
+    con = connect()
+    try:
+        return 媒闸.介质视图(con)
+    finally:
+        con.close()
+
+
+def 媒拒证列表(包号: str | None = None) -> dict:
+    con = connect()
+    try:
+        if 包号:
+            证 = rows(con, "SELECT * FROM 媒拒证 WHERE 包号=? ORDER BY rowid DESC", (包号,))
+        else:
+            证 = rows(con, "SELECT * FROM 媒拒证 ORDER BY rowid DESC")
+        return {"行": 证, "总数": len(证)}
+    finally:
+        con.close()
+
+
+def 闸世代列表() -> dict:
+    con = connect()
+    try:
+        世代 = rows(con, "SELECT * FROM 介质闸世代 ORDER BY rowid")
+        当前 = 媒闸.当前世代(con)
+        return {"当前": 当前, "世代": 世代}
+    finally:
+        con.close()
+
+
+def 换白名单(前缀: list[str], 注: str = "") -> dict:
+    前缀 = [str(x).strip().upper() for x in (前缀 or []) if str(x).strip()]
+    if not 前缀:
+        return {"ok": False, "错码": "白名单不能为空"}
+    con = connect()
+    try:
+        世代 = 媒闸.建闸世代(con, 前缀, 注 or "换白名单复测")
+        con.commit()
+        return {"ok": True, "世代": 世代}
+    finally:
+        con.close()
+
+
+def 注入介质文档(文档: dict) -> dict:
+    con = connect()
+    try:
+        包 = 文档.get("包", []) if isinstance(文档, dict) else []
+        r = 媒闸.合并包册(con, 包)
+        con.commit()
+        return {"ok": True, **r}
+    finally:
+        con.close()
+
+
+def 注入介质袋(袋名: str) -> dict:
+    文档 = seed.加载介质袋(袋名)
+    con = connect()
+    try:
+        r = 媒闸.合并包册(con, 文档.get("包", []))
+        con.commit()
+        return {"ok": True, "袋名": 袋名, **r}
+    finally:
+        con.close()
+
+
+def 收口半阶(包号: str) -> dict:
+    con = connect()
+    try:
+        r = 媒闸.收口半阶(con, 包号)
+        return {"ok": True, "包号": 包号, **r}
+    finally:
+        con.close()
+
+
+def 介质塞匣(包号: str, 先清场: bool = True) -> dict:
+    """联调/界面一键「塞匣」：清台面 → 对目标包求解一撮 → 落入暂存。"""
+    if 先清场:
+        清场归零()
+    q = 求解一撮(包号)
+    if not q.get("ok"):
+        return q
+    s = 落入暂存()
+    return {"ok": True, "包号": 包号, "求解号": q.get("求解号"), "入匣": s}
+
+
 def 装核对() -> dict:
     g = 情概况()
     半截 = g["半截脏"]
-    齐 = (not 半截) and g["求解齐"] > 0 and g["暂存在"] > 0 and g["装册活"] > 0 and g["文件挂"] > 0
+    介质 = 介质核对()
+    介质齐 = 介质["链ok"]
+    齐 = (not 半截) and g["求解齐"] > 0 and g["暂存在"] > 0 and g["装册活"] > 0 and g["文件挂"] > 0 and 介质齐
     return {
         "核对位": "通过" if 齐 else "未齐",
         "求解齐": g["求解齐"],
@@ -65,12 +164,17 @@ def 装核对() -> dict:
         "装册活": g["装册活"],
         "文件挂": g["文件挂"],
         "半截脏": 半截,
+        "介质灯": g["介质灯"],
+        "媒阈号": g["媒阈号"],
+        "介质链ok": 介质齐,
+        "介质异常": 介质["异常"],
+        "介质行": 介质["行"],
     }
 
 
 def 清场归零() -> dict:
     con = connect()
-    for t in ("求解簿", "暂存匣", "解包阶", "装册本", "文件账", "回滚楔"):
+    for t in ("求解簿", "暂存匣", "解包阶", "装册本", "文件账", "回滚楔", "媒拒证"):
         con.execute(f"DELETE FROM {t}")
     con.execute("UPDATE 元 SET 值='0' WHERE 键='半截脏'")
     con.execute("UPDATE 元 SET 值='0' WHERE 键='序号'")
@@ -137,23 +241,39 @@ def 落入暂存() -> dict:
     return {"ok": True, "行": 出}
 
 
-def 推进解包() -> dict:
+def 推进解包(目标包: str | None = None) -> dict:
+    """爬解包阶；介质白名单闸是唯一拒推权威轴（见 media_ban_gate 模块头）。
+
+    目标包给定时只推该包（联调/测试精确点推）；不给则推全部在匣件，
+    同包多匣只取最早一件，避免批次内自撞。拒推抛 媒闸.媒拒Error，
+    媒拒证已在闸内同事务落库。
+    """
     con = connect()
-    items = rows(con, "SELECT * FROM 暂存匣 WHERE 态='在' ORDER BY 件号")
-    if not items:
+    try:
+        items = rows(con, "SELECT * FROM 暂存匣 WHERE 态='在' ORDER BY 件号")
+        if 目标包:
+            items = [it for it in items if it["包号"] == 目标包]
+        去重: list[dict] = []
+        见过: set[str] = set()
+        for it in items:
+            if it["包号"] in 见过:
+                continue
+            见过.add(it["包号"])
+            去重.append(it)
+        if not 去重:
+            return {"ok": False, "错码": "无暂存件" if not 目标包 else "该包无在匣件"}
+        包册 = 媒闸.读包册(con)
+        介质出 = []
+        阶们 = []
+        for it in 去重:
+            码 = 包册.get(it["包号"], {}).get("介质码", "") or ""
+            r = 媒闸.过闸推进(con, 包号=it["包号"], 介质码=码)
+            阶们.append(r["阶号"])
+            介质出.append({"包号": it["包号"], "阶号": r["阶号"], "介质码": r["判定"]["介质码"],
+                           "闸世代": r["判定"]["闸世代"], "判定": "准"})
+        return {"ok": True, "阶号": 阶们, "进度": 100, "介质": 介质出}
+    finally:
         con.close()
-        return {"ok": False, "错码": "无暂存件"}
-    阶们 = []
-    for it in items:
-        阶号 = _next(con, "阶")
-        con.execute(
-            "INSERT INTO 解包阶(阶号,包号,进度,态) VALUES(?,?,?,?)",
-            (阶号, it["包号"], 100, "齐"),
-        )
-        阶们.append(阶号)
-    con.commit()
-    con.close()
-    return {"ok": True, "阶号": 阶们, "进度": 100}
 
 
 def 提交装册() -> dict:
@@ -164,6 +284,11 @@ def 提交装册() -> dict:
     if not q or not items or not stages:
         con.close()
         return {"ok": False, "错码": "装链未齐"}
+    # 装册本旁听前先过介质链：半写/无证进阶/阶媒不符一律不得落册
+    链 = 媒闸.核链(con)
+    if not 链["ok"]:
+        con.close()
+        return {"ok": False, "错码": 链["异常"][0]["码"], "介质异常": 链["异常"]}
     packs = json.loads(con.execute("SELECT 值 FROM 元 WHERE 键='预置包'").fetchone()["值"])
     by = {p["包号"]: p for p in packs}
     册 = []

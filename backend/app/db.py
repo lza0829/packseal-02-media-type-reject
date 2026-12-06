@@ -9,9 +9,10 @@ DATA = Path(os.environ.get("数据目录", str(Path(__file__).resolve().parents[
 
 def connect() -> sqlite3.Connection:
     DATA.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(DATA / "packseal.db")
+    con = sqlite3.connect(DATA / "packseal.db", timeout=10.0)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
+    con.execute("PRAGMA busy_timeout=8000")
     return con
 
 

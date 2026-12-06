@@ -211,3 +211,99 @@ th { color: var(--mute); font-weight: 600; }
   .meters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ops { grid-template-columns: 1fr; }
 }
+
+/* ===== 02 介质白名单闸：介质灯 / 介质核对 ===== */
+.meter-media em { display: flex; align-items: center; gap: 0.4rem; }
+.lamp-dot {
+  display: inline-block;
+  width: 0.72rem;
+  height: 0.72rem;
+  border-radius: 50%;
+  background: var(--mute);
+  box-shadow: 0 0 0 3px rgba(90, 107, 98, 0.18);
+  flex: none;
+}
+.lamp-绿 .lamp-dot, .lamp-cell.lamp-绿 .lamp-dot {
+  background: #1f9d6b;
+  box-shadow: 0 0 0 3px rgba(31, 157, 107, 0.22);
+}
+.lamp-红 .lamp-dot, .lamp-cell.lamp-红 .lamp-dot {
+  background: #d2451f;
+  box-shadow: 0 0 0 3px rgba(210, 69, 31, 0.22);
+}
+.lamp-花 .lamp-dot, .lamp-cell.lamp-花 .lamp-dot {
+  background: #d99a16;
+  box-shadow: 0 0 0 3px rgba(217, 154, 22, 0.25);
+  animation: lamp-blink 1.1s steps(2, start) infinite;
+}
+.lamp-待 .lamp-dot, .lamp-cell.lamp-待 .lamp-dot {
+  background: #9fb0a8;
+  box-shadow: 0 0 0 3px rgba(159, 176, 168, 0.2);
+}
+@keyframes lamp-blink { 50% { opacity: 0.35; } }
+
+.lamp-cell { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 700; white-space: nowrap; }
+.lamp-cell.lamp-绿 { color: #0c6b4c; }
+.lamp-cell.lamp-红 { color: var(--risk); }
+.lamp-cell.lamp-花 { color: #9a6b06; }
+.lamp-cell.lamp-待 { color: var(--mute); }
+
+.row-lamp-红 td { background: rgba(246, 228, 220, 0.55); }
+.row-lamp-花 td { background: rgba(250, 240, 214, 0.7); }
+.row-lamp-绿 td:first-child { box-shadow: inset 3px 0 0 #1f9d6b; }
+.row-current { background: var(--teal-soft); }
+
+.media-panel {
+  margin-top: 1.2rem;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 1rem 1.1rem 1.15rem;
+}
+.media-panel-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 0.8rem; margin-bottom: 0.7rem;
+}
+.media-panel-head h3, .sub-h { font-size: 1.02rem; margin: 1.1rem 0 0.6rem; }
+.media-panel-head h3 { margin: 0; }
+.gate-tag {
+  font-size: 0.8rem; font-weight: 700; color: var(--teal);
+  border: 1px solid #9bcbb8; background: var(--teal-soft);
+  padding: 0.25rem 0.6rem; border-radius: 999px; white-space: nowrap;
+}
+.media-ops {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem; margin-top: 0.9rem;
+}
+.op.mini { padding: 0.6rem 0.7rem; gap: 0.3rem; }
+.op.mini .op-t { font-size: 0.86rem; }
+.media-table { font-size: 0.86rem; }
+
+.gate-current {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 0.9rem; border: 1px solid #9bcbb8; background: var(--teal-soft);
+  padding: 0.9rem 1.1rem; margin-bottom: 1rem;
+}
+.gate-current-main { display: grid; gap: 0.15rem; }
+.gate-label { font-size: 0.78rem; color: var(--mute); letter-spacing: 0.08em; }
+.gate-current-main b { font-size: 1.5rem; color: var(--teal); font-family: "Fraunces", Georgia, serif; }
+.gate-note { font-size: 0.85rem; color: var(--mute); max-width: 34rem; }
+.prefix-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 0.85rem; font-weight: 700;
+  border: 1px solid var(--teal); color: var(--teal);
+  background: var(--panel); border-radius: 6px; padding: 0.25rem 0.55rem;
+}
+.chain-bad {
+  margin-top: 0.8rem; padding: 0.8rem 0.95rem;
+  border: 1px solid var(--risk); background: var(--risk-soft); color: var(--risk);
+  display: grid; gap: 0.35rem; font-size: 0.88rem;
+}
+.chain-bad .anom { display: block; }
+
+@media (max-width: 860px) {
+  .media-ops { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .media-ops { grid-template-columns: 1fr; }
+}
